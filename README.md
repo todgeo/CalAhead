@@ -2,7 +2,7 @@
 <h1 align="center">CalAhead</h1>
 <p align="center">A calendar for your Mac’s menu bar. See what’s happening now and how long until the next event.</p>
 <p align="center">
-  <strong><a href="https://github.com/todgeo/CalAhead/releases/download/v0.9.8/CalAhead-0.9.8-arm64.zip">Download CalAhead for Apple Silicon ↓</a></strong>
+  <strong><a href="https://github.com/todgeo/CalAhead/releases/download/v0.9.9/CalAhead-0.9.9-arm64.zip">Download CalAhead for Apple Silicon ↓</a></strong>
   &nbsp; · &nbsp; <a href="#homebrew">Homebrew</a>
   &nbsp; · &nbsp; <a href="https://github.com/todgeo/CalAhead/releases">Release notes</a>
 </p>
@@ -16,7 +16,7 @@
 
 Choose one method. Both install the same app and work without Xcode.
 
-**Download** the [Apple Silicon ZIP](https://github.com/todgeo/CalAhead/releases/download/v0.9.8/CalAhead-0.9.8-arm64.zip), unzip it and drag **CalAhead.app** to **Applications**. To update, quit CalAhead and replace the old copy.
+**Download** the [Apple Silicon ZIP](https://github.com/todgeo/CalAhead/releases/download/v0.9.9/CalAhead-0.9.9-arm64.zip), unzip it and drag **CalAhead.app** to **Applications**. To update, quit CalAhead and replace the old copy.
 
 ### Homebrew
 

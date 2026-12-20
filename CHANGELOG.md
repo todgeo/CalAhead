@@ -1,3 +1,8 @@
+# 0.9.9 — 21 December 2026
+
+- Removed the legacy settings importer and standardized development identifiers. The public app keeps its existing settings and Calendar permission identity.
+- Added copyright and asset credits. The 0.9.7 source and 0.9.8 app archives were replaced with privacy-cleaned builds. Use 0.9.9 for new installations.
+
 # 0.9.8 — 20 December 2026
 
 - Install CalAhead on an Apple Silicon Mac from a ZIP or the project’s Homebrew tap, without Xcode.
