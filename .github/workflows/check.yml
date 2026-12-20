@@ -1,0 +1,28 @@
+name: macOS correctness and packaging
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select complete Xcode toolchain
+        run: echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+      - name: Test source and release validation
+        run: |
+          scripts/test.sh
+          python3 scripts/test_release.py
+          git diff --check
+      - name: Package a local build with ad hoc signing
+        env:
+          CALAHEAD_CODESIGN_IDENTITY: '-'
+        run: scripts/build_app.sh
+      - name: Verify deterministic project generation
+        run: git diff --exit-code -- CalAhead.xcodeproj

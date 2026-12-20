@@ -1,0 +1,16 @@
+# CalAhead status
+
+**0.9.7 (build 14) · Open-source release candidate**
+
+This version is distributed as source for Apple Silicon. Build instructions are in the [README](README.md). Local builds use the existing CalAhead Dev identity. No signed public installer, automatic update feed or support schedule is offered.
+
+## Validation
+
+- Automated tests cover synthetic calendar data, permission changes, onboarding, filtering, countdowns, meeting links, reminders and local packaging. Native UI renders use sample events.
+- The deployment target is macOS 14. Live use on macOS 14, 15 and 26 remains unverified. On macOS 27, a crowded menu bar can move the app into overflow.
+- Meeting links, Join/Rejoin, the Join shortcut and reminders are experimental. Reminders are opt-in. Keep the original calendar alerts enabled.
+- Outlook Safe Links and Zoom for Government links are not recognized. Real provider behavior, edits, cancellations, sleep/wake and notification delivery need independent verification.
+
+## Useful reports
+
+Try a fresh setup, permission revocation and relaunch with a sample calendar. Check the month and agenda after midnight and after waking the Mac. For meeting reports use invented event names and redact URLs, account identifiers and attendee details.

@@ -1,0 +1,24 @@
+.DS_Store
+.build/
+DerivedData/
+*.xcuserstate
+
+Config/release.json
+Config/local-signing.json
+Config/local-signing.xcconfig
+website/config.json
+website/config.staging.json
+website/dist.previous/
+
+__pycache__/
+.recovery/
+
+# Machine-specific Xcode state and private credentials
+xcuserdata/
+.swiftpm/
+.env
+.env.*
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile

@@ -1,0 +1,3 @@
+// A clean checkout signs ad hoc. This Mac reuses its pinned local certificate.
+CODE_SIGN_IDENTITY = -
+#include? "local-signing.xcconfig"
