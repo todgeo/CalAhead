@@ -1,8 +1,8 @@
 # CalAhead status
 
-**0.9.7 (build 14) · Open-source release candidate**
+**0.9.8 (build 15) · Apple Silicon**
 
-This version is distributed as source for Apple Silicon. Build instructions are in the [README](README.md). Local builds use the existing CalAhead Dev identity. No signed public installer, automatic update feed or support schedule is offered.
+The [README](README.md) covers the ready-to-run ZIP, Homebrew and source builds. The public app is ad hoc signed without Apple notarization. Public, development and earlier personal builds have separate preferences and Calendar permissions. Updates are manual.
 
 ## Validation
 

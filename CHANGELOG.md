@@ -1,3 +1,9 @@
+# 0.9.8 — 20 December 2026
+
+- Install CalAhead on an Apple Silicon Mac from a ZIP or the project’s Homebrew tap, without Xcode.
+- Keep the public app separate from CalAhead Dev and earlier personal builds.
+- Preview the agenda and settings in the README. Meetings remain experimental.
+
 # 0.9.7 — 20 December 2026
 
 First open-source candidate for Apple Silicon Macs, distributed as source.

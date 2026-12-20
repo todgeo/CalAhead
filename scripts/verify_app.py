@@ -5,19 +5,22 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from configure_bundle import IDENTITIES
 
 
 def validate_metadata(info, channel):
-    if channel != 'development' or info.get('BuildChannel') != channel:
+    if channel not in IDENTITIES or info.get('BuildChannel') != channel:
         raise ValueError('Artifact channel does not match the requested channel')
+
+    identifier, name = IDENTITIES[channel]
+    if info.get('CFBundleIdentifier') != identifier or info.get('CFBundleName') != name or info.get('CFBundleDisplayName') != name:
+        raise ValueError('Unexpected app name or bundle identity')
 
 
 def verify(app, channel):
     app = Path(app)
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     validate_metadata(info, channel)
-    if info.get('CFBundleIdentifier') != 'io.github.todgeo.CalAhead.dev':
-        raise ValueError('Unexpected local bundle identity')
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
     binary = app / 'Contents/MacOS' / info['CFBundleExecutable']
     dependencies = subprocess.check_output(['otool', '-L', str(binary)], text=True).splitlines()[1:]

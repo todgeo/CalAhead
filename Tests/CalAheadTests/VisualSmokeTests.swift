@@ -180,18 +180,7 @@ struct VisualSmokeTests {
         // One run-loop pass lets onAppear work, such as scrolling the agenda to now, land before capture.
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         host.layoutSubtreeIfNeeded()
-        // Marketing captures can opt into Retina resolution without changing view geometry.
-        let scale = max(1, min(3, Int(ProcessInfo.processInfo.environment["CALAHEAD_RENDER_SCALE"] ?? "1") ?? 1))
-        let bitmap: NSBitmapImageRep
-        if scale == 1 {
-            bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        } else {
-            bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil,
-                pixelsWide: Int(width) * scale, pixelsHigh: Int(height) * scale,
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-            bitmap.size = host.bounds.size
-        }
+        let bitmap = try captureBitmap(for: host)
         appearance.performAsCurrentDrawingAppearance {
             host.cacheDisplay(in: host.bounds, to: bitmap)
         }
@@ -255,7 +244,7 @@ struct SettingsWindowTests {
             window.appearance = appearance
             frameView.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            let bitmap = try #require(frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds))
+            let bitmap = try captureBitmap(for: frameView)
             appearance.performAsCurrentDrawingAppearance {
                 frameView.cacheDisplay(in: frameView.bounds, to: bitmap)
             }
@@ -278,4 +267,22 @@ private final class SettingsWindowCalendarService: CalendarService {
     func events(from: Date, to: Date, selectedCalendarIDs: Set<String>) -> [AppEvent] { [] }
     func openCalendar(for event: AppEvent?) {}
     func openCalendarPrivacySettings() {}
+}
+
+
+@MainActor
+private func captureBitmap(for view: NSView) throws -> NSBitmapImageRep {
+    // Documentation captures can opt into Retina resolution without changing view geometry.
+    let scale = max(1, min(3, Int(ProcessInfo.processInfo.environment["CALAHEAD_RENDER_SCALE"] ?? "1") ?? 1))
+    let bitmap: NSBitmapImageRep
+    if scale == 1 {
+        bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    } else {
+        bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil,
+            pixelsWide: Int(view.bounds.width) * scale, pixelsHigh: Int(view.bounds.height) * scale,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = view.bounds.size
+    }
+    return bitmap
 }

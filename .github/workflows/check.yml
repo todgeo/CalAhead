@@ -20,9 +20,7 @@ jobs:
           scripts/test.sh
           python3 scripts/test_release.py
           git diff --check
-      - name: Package a local build with ad hoc signing
-        env:
-          CALAHEAD_CODESIGN_IDENTITY: '-'
-        run: scripts/build_app.sh
+      - name: Verify the standalone app ZIP
+        run: scripts/package_app.sh
       - name: Verify deterministic project generation
         run: git diff --exit-code -- CalAhead.xcodeproj

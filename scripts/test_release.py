@@ -104,6 +104,18 @@ class ReleaseConfigurationTests(unittest.TestCase):
         for field in ('CommercialBuild', 'CheckoutURL', 'LemonStoreID', 'LemonProductID', 'SUFeedURL', 'SUPublicEDKey'):
             self.assertNotIn(field, development)
 
+    def test_public_download_has_a_separate_identity(self):
+        public = configure({}, 'public')
+        self.assertEqual(public['CFBundleIdentifier'], 'io.github.todgeo.CalAhead')
+        self.assertEqual(public['CFBundleName'], 'CalAhead')
+        self.assertEqual(public['CFBundleDisplayName'], 'CalAhead')
+        validate_metadata(public, 'public')
+        with self.assertRaises(ValueError):
+            validate_metadata(public, 'development')
+        public['CFBundleIdentifier'] = install_dev.IDENTIFIER
+        with self.assertRaises(ValueError):
+            validate_metadata(public, 'public')
+
     def test_unknown_channel_is_rejected(self):
         with self.assertRaises(ValueError):
             configure({}, 'stable')
