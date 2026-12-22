@@ -53,6 +53,36 @@ public enum EventFiltering {
             }
     }
 
+    /// Timed events that can feed the countdown, Now/Next and reminders, sorted by start.
+    /// It does not depend on the clock, so it can be built once per load.
+    public static func menuBarBase(
+        from events: [AppEvent],
+        calendarIDs: Set<String>,
+        hideFree: Bool,
+        linksOnly: Bool
+    ) -> [AppEvent] {
+        let inCalendars = events.filter { calendarIDs.contains($0.calendarIdentifier) }
+        return meetingCandidates(inCalendars, hideFree: hideFree, linksOnly: linksOnly)
+            .filter { !$0.isAllDay }
+            .sorted { lhs, rhs in
+                if lhs.startDate == rhs.startDate {
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+                return lhs.startDate < rhs.startDate
+            }
+    }
+
+    /// Applies the clock to a `menuBarBase` list: events that haven't ended and touch the horizon.
+    public static func menuBarCandidates(
+        fromBase base: [AppEvent],
+        now: Date,
+        horizon: DateInterval
+    ) -> [AppEvent] {
+        base.filter {
+            $0.isUpcomingOrOngoing(at: now) && $0.startDate < horizon.end && $0.endDate > horizon.start
+        }
+    }
+
     public static func nextTimedEvent(
         from events: [AppEvent],
         selectedCalendarIDs: Set<String>,
@@ -65,6 +95,15 @@ public enum EventFiltering {
             includeAllDay: false,
             now: now
         )
+        return nextTimedEvent(fromCandidates: candidates, now: now, upcomingPriorityMinutes: upcomingPriorityMinutes)
+    }
+
+    /// Picks the menu-bar event from candidates that are already filtered and sorted by start.
+    public static func nextTimedEvent(
+        fromCandidates candidates: [AppEvent],
+        now: Date,
+        upcomingPriorityMinutes: Int = 15
+    ) -> AppEvent? {
         let upcoming = candidates.first { $0.startDate > now }
         if let upcoming, upcoming.startDate.timeIntervalSince(now) <= Double(upcomingPriorityMinutes * 60) {
             return upcoming

@@ -246,10 +246,117 @@ struct AppStateTests {
         #expect(reloaded.selectedCalendarIDs == ["work"])
     }
 
+    @Test func forwardPagingReusesLoadedEventsAndBackwardPagingFetches() async {
+        let (state, service, defaults, name, now) = fixture()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let nextMonth = Calendar.autoupdatingCurrent.date(byAdding: .month, value: 1, to: now)!
+        service.items = [event("later", start: nextMonth, end: nextMonth.addingTimeInterval(3600))]
+        await state.refresh()
+        service.queries = []
+        state.moveDisplayedMonth(by: 1)
+        await state.waitForScheduledReload()
+        #expect(service.queries.isEmpty)
+        #expect(state.calendarCount(on: nextMonth) == 1)
+        state.moveDisplayedMonth(by: -2)
+        await state.waitForScheduledReload()
+        #expect(!service.queries.isEmpty)
+    }
+
+    @Test func reopeningThePopoverSoonReusesTheLoadUntilAccessOrTimeChanges() async {
+        let name = "CalAhead.Tests.\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let service = FakeCalendarService()
+        let clock = TestClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let settings = AppSettings(defaults: defaults)
+        settings.configureDefaultCalendarsIfNeeded(["work"])
+        let state = AppState(now: clock.now, settings: settings, service: service, nowProvider: { clock.now },
+                             notificationCenter: NotificationCenter())
+        await state.prepareForPresentation()
+        #expect(!service.queries.isEmpty)
+        service.queries = []
+        clock.now += 30
+        await state.prepareForPresentation()
+        #expect(service.queries.isEmpty)
+        clock.now += AppState.freshnessInterval
+        await state.prepareForPresentation()
+        #expect(!service.queries.isEmpty)
+        service.queries = []
+        service.access = .denied
+        await state.prepareForPresentation()
+        #expect(state.accessState == .denied)
+    }
+
+    @Test func displaySettingsUpdateWithoutRefetchingButCalendarChoicesRefetch() async {
+        let (state, service, defaults, name, now) = fixture()
+        defer { defaults.removePersistentDomain(forName: name) }
+        service.items = [
+            event("timed", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1800)),
+            event("holiday", start: now, end: now.addingTimeInterval(86400), allDay: true)
+        ]
+        await state.refresh()
+        service.queries = []
+        state.settings.menuBarWidth = .wide
+        state.settings.privacyMode = true
+        await state.waitForScheduledReload()
+        #expect(service.queries.isEmpty)
+        #expect(!state.statusTitle.contains("timed"))
+        let today = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        #expect(state.agendaByDay[today]?.contains { $0.id == "holiday" } != true)
+        state.settings.includeAllDayInAgenda = true
+        await state.waitForScheduledReload()
+        #expect(service.queries.isEmpty)
+        #expect(state.agendaByDay[today]?.contains { $0.id == "holiday" } == true)
+        state.settings.openedOccurrences.insert("unrelated|0")
+        await state.waitForScheduledReload()
+        #expect(service.queries.isEmpty)
+        state.setCalendar("personal", isSelected: true)
+        await state.waitForScheduledReload()
+        #expect(!service.queries.isEmpty)
+    }
+
+    @Test func loadingPrunesReminderStateForLongPastMeetings() async {
+        let (state, service, defaults, name, now) = fixture()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let current = event("current", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1800))
+        let lastWeek = "past|\(now.addingTimeInterval(-8 * 86400).timeIntervalSinceReferenceDate)"
+        let yesterday = "recent|\(now.addingTimeInterval(-86400).timeIntervalSinceReferenceDate)"
+        service.items = [current]
+        state.settings.mutedOccurrences = [lastWeek, yesterday, current.occurrenceID]
+        state.settings.openedOccurrences = [lastWeek]
+        state.settings.alertedOccurrences = [lastWeek, yesterday]
+        state.settings.snoozedOccurrences = [lastWeek: now, yesterday: now]
+        await state.refresh()
+        #expect(state.settings.mutedOccurrences == [yesterday, current.occurrenceID])
+        #expect(state.settings.openedOccurrences.isEmpty)
+        #expect(state.settings.alertedOccurrences == [yesterday])
+        #expect(Set(state.settings.snoozedOccurrences.keys) == [yesterday])
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.mutedOccurrences == [yesterday, current.occurrenceID])
+    }
+
+    @Test func unmuteRestoresTheReminderSetting() async {
+        let (state, service, defaults, name, now) = fixture()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let meeting = event("meeting", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1800))
+        service.items = [meeting]
+        await state.refresh()
+        state.mute(meeting)
+        #expect(state.settings.mutedOccurrences.contains(meeting.occurrenceID))
+        state.unmute(meeting)
+        #expect(!state.settings.mutedOccurrences.contains(meeting.occurrenceID))
+    }
+
     private func event(_ id: String, calendarID: String = "work", start: Date, end: Date, allDay: Bool = false) -> AppEvent {
         AppEvent(id: id, calendarIdentifier: calendarID, calendarTitle: calendarID,
                  calendarColorHex: "#FF0000", title: id, startDate: start, endDate: end, isAllDay: allDay)
     }
+}
+
+@MainActor
+private final class TestClock {
+    var now: Date
+    init(now: Date) { self.now = now }
 }
 
 @MainActor

@@ -123,6 +123,29 @@ final class AppSettings: ObservableObject {
     func isCalendarSelected(_ calendarID: String) -> Bool {
         selectedCalendarIDs.contains(calendarID)
     }
+
+    /// Drops reminder state for meetings that ended over a week ago, unless they are still loaded.
+    /// Writes only the lists that change.
+    func pruneOccurrences(keeping current: Set<String>, now: Date) {
+        let muted = OccurrenceRetention.retained(mutedOccurrences, current: current, now: now)
+        if muted.count != mutedOccurrences.count {
+            mutedOccurrences = muted
+        }
+        let opened = OccurrenceRetention.retained(openedOccurrences, current: current, now: now)
+        if opened.count != openedOccurrences.count {
+            openedOccurrences = opened
+        }
+        let alerted = OccurrenceRetention.retained(alertedOccurrences, current: current, now: now)
+        if alerted.count != alertedOccurrences.count {
+            alertedOccurrences = alerted
+        }
+        let snoozed = snoozedOccurrences.filter {
+            OccurrenceRetention.shouldKeep($0.key, current: current, now: now)
+        }
+        if snoozed.count != snoozedOccurrences.count {
+            snoozedOccurrences = snoozed
+        }
+    }
 }
 
 private enum Keys {
@@ -134,10 +157,4 @@ private enum Keys {
     static let refreshIntervalMinutes = "refreshIntervalMinutes"
     static let includeAllDayInAgenda = "includeAllDayInAgenda"
     static let hasConfiguredCalendars = "hasConfiguredCalendars"
-}
-
-private extension ClosedRange where Bound == Int {
-    func clamped(_ value: Int) -> Int {
-        Swift.min(Swift.max(value, lowerBound), upperBound)
-    }
 }

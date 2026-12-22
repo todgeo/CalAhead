@@ -81,7 +81,11 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
         let delivered = await notifications.deliveredIDs()
         let pending = await notifications.pendingIDs()
         guard generation == token else { return }
-        state.settings.alertedOccurrences.formUnion(delivered.filter { $0 != "test" })
+        let newlyDelivered = delivered.filter { $0 != "test" }
+        // Assigning rewrites the whole list to preferences, so skip it when nothing is new.
+        if !newlyDelivered.isSubset(of: state.settings.alertedOccurrences) {
+            state.settings.alertedOccurrences.formUnion(newlyDelivered)
+        }
         let privacyChanged = lastPrivacy != state.settings.privacyMode
         if privacyChanged { window?.close(); window = nil; visibleID = nil; notifications.removeDelivered(Array(delivered)) }
         let eligible = Set(events.filter { !$0.isCancelled && !$0.isDeclined && $0.endDate > now && !state.settings.mutedOccurrences.contains($0.occurrenceID) && !state.settings.openedOccurrences.contains($0.occurrenceID) }.map(\.occurrenceID))

@@ -8,10 +8,23 @@ public struct MeetingLink: Hashable, Sendable, Identifiable, Codable {
 }
 
 public enum MeetingLinkDetector {
+    // Both are immutable and Sendable, so one shared instance serves every scan.
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let numericEntity = try? NSRegularExpression(pattern: "&#(x[0-9a-fA-F]+|[0-9]+);")
+
     public static func detect(url: URL? = nil, location: String? = nil, notes: String? = nil) -> [MeetingLink] {
-        let text = decodeHTML([url?.absoluteString, location, notes].compactMap { $0 }.joined(separator: "\n"))
+        detect(inText: text(url: url, location: location, notes: notes))
+    }
+
+    /// The raw text that detection reads. Equal text always yields equal links.
+    public static func text(url: URL?, location: String?, notes: String?) -> String {
+        [url?.absoluteString, location, notes].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    public static func detect(inText rawText: String) -> [MeetingLink] {
+        let text = decodeHTML(rawText)
         guard !text.isEmpty else { return [] }
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+        guard let detector = linkDetector else { return [] }
         var seen = Set<String>()
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
             guard let url = match.url, url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
@@ -27,7 +40,7 @@ public enum MeetingLinkDetector {
         for (entity, value) in [("&amp;", "&"), ("&quot;", "\""), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
             result = result.replacingOccurrences(of: entity, with: value)
         }
-        guard let expression = try? NSRegularExpression(pattern: "&#(x[0-9a-fA-F]+|[0-9]+);") else { return result }
+        guard let expression = numericEntity else { return result }
         for match in expression.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
             guard let range = Range(match.range, in: result), let digits = Range(match.range(at: 1), in: result) else { continue }
             let code = String(result[digits])
@@ -46,5 +59,38 @@ public enum MeetingLinkDetector {
            path.hasPrefix("/l/meetup-join/") || path.hasPrefix("/meet/") { return .teams }
         if domain("webex.com"), path.contains("/j.php") || path.hasPrefix("/meet/") || path.hasPrefix("/join/") { return .webex }
         return nil
+    }
+}
+
+/// Remembers the links found in event text, so recurring occurrences and unchanged
+/// events are scanned once instead of on every refresh.
+///
+/// Each pass keeps only the entries it used, so memory follows the events in view.
+public struct MeetingLinkCache: Sendable {
+    private var current: [String: [MeetingLink]] = [:]
+    private var previous: [String: [MeetingLink]] = [:]
+    public private(set) var detections = 0
+
+    public init() {}
+
+    /// Starts a pass. Entries the previous pass did not use are dropped.
+    public mutating func beginPass() {
+        previous = current
+        current = [:]
+    }
+
+    public mutating func links(url: URL?, location: String?, notes: String?) -> [MeetingLink] {
+        let text = MeetingLinkDetector.text(url: url, location: location, notes: notes)
+        if let links = current[text] {
+            return links
+        }
+        if let links = previous[text] {
+            current[text] = links
+            return links
+        }
+        detections += 1
+        let links = MeetingLinkDetector.detect(inText: text)
+        current[text] = links
+        return links
     }
 }

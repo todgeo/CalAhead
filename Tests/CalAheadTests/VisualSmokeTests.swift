@@ -35,6 +35,15 @@ struct VisualSmokeTests {
             location: "Studio · Second floor", url: URL(string: "https://meet.google.com/abc-defg-hij"))
         let reviewDetail = EventDetailView(event: review, state: state).frame(width: PopoverLayout.width, height: PopoverLayout.height)
         try render(reviewDetail, to: directory + "/detail-marketing.png")
+        // With reminders on, detail shows the mute toggle in both states.
+        state.settings.remindersEnabled = true
+        try render(reviewDetail, to: directory + "/detail-reminder.png")
+        state.mute(review)
+        try render(reviewDetail, to: directory + "/detail-muted.png")
+        try render(reviewDetail, to: directory + "/detail-muted-dark.png", colorScheme: .dark)
+        state.unmute(review)
+        state.settings.remindersEnabled = false
+        await state.waitForScheduledReload()
         try render(MainCalendarView(state: state).frame(width: PopoverLayout.width, height: PopoverLayout.height), to: directory + "/calendar.png")
         let tomorrow = Calendar.autoupdatingCurrent.date(byAdding: .day, value: 1,
             to: Calendar.autoupdatingCurrent.startOfDay(for: now))!

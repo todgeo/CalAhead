@@ -128,6 +128,8 @@ private actor CalendarReader {
     // Request access and read data using the same store, owned by this actor.
     // Creating it lazily avoids opening another store before the first grant.
     private lazy var store = EKEventStore()
+    // Scanning invitation notes for links dominates load time on busy calendars.
+    private var linkCache = MeetingLinkCache()
 
     func requestFullAccess() async throws -> Bool {
         let granted: Bool = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
@@ -185,12 +187,14 @@ private actor CalendarReader {
             calendars: selectedCalendars
         )
 
+        linkCache.beginPass()
         return store.events(matching: predicate)
-            .map(Self.mapEvent)
+            .map { mapEvent($0) }
     }
 
-    nonisolated private static func mapEvent(_ event: EKEvent) -> AppEvent {
-        AppEvent(
+    private func mapEvent(_ event: EKEvent) -> AppEvent {
+        let links = linkCache.links(url: event.url, location: event.location, notes: event.notes)
+        return AppEvent(
             id: [
                 event.eventIdentifier,
                 event.calendarItemIdentifier,
@@ -201,7 +205,7 @@ private actor CalendarReader {
             eventIdentifier: event.eventIdentifier,
             calendarIdentifier: event.calendar.calendarIdentifier,
             calendarTitle: event.calendar.title,
-            calendarColorHex: hexColor(from: event.calendar.cgColor),
+            calendarColorHex: Self.hexColor(from: event.calendar.cgColor),
             title: event.title ?? "Untitled event",
             startDate: event.startDate,
             endDate: event.endDate,
@@ -213,7 +217,7 @@ private actor CalendarReader {
             isDeclined: event.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined,
             isCancelled: event.status == .canceled,
             isFree: event.availability == .free,
-            notes: event.notes
+            meetingLinks: links
         )
     }
 

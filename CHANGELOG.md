@@ -1,3 +1,12 @@
+# 0.9.10 — 22 December 2026
+
+- Opening the menu-bar calendar no longer reloads events that were read in the last minute. Paging forward through months reuses events already loaded.
+- Meeting links are found once per invitation instead of on every refresh, which cuts load time on busy calendars.
+- Display settings such as title width and Hide meeting titles apply without rereading your calendars.
+- A muted reminder can be turned back on from the event’s bell button.
+- Reminder state for meetings that ended over a week ago is cleaned up automatically.
+- Added contributing and security guides, issue forms and a pull request template.
+
 # 0.9.9 — 21 December 2026
 
 - Removed the legacy settings importer and standardized development identifiers. The public app keeps its existing settings and Calendar permission identity.

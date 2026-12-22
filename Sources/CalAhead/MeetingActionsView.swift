@@ -51,12 +51,19 @@ struct MeetingActionsView: View {
     @ViewBuilder
     private var muteButton: some View {
         if state.settings.remindersEnabled {
-            Button { state.mute(event) } label: {
+            Button {
+                if isMuted {
+                    state.unmute(event)
+                } else {
+                    state.mute(event)
+                }
+            } label: {
                 Image(systemName: isMuted ? "bell.slash" : "bell")
             }
-            .help(isMuted ? "Reminder muted for this meeting" : "Mute the reminder for this meeting")
-            .accessibilityLabel(isMuted ? "Reminder muted" : "Mute reminder")
-            .disabled(isMuted || state.isDemo)
+            .help(isMuted ? "Reminder muted. Click to turn it back on." : "Mute the reminder for this meeting")
+            .accessibilityLabel(isMuted ? "Unmute reminder" : "Mute reminder")
+            .accessibilityValue(isMuted ? "Muted" : "On")
+            .disabled(state.isDemo)
         }
     }
 

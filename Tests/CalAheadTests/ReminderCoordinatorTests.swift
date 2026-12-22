@@ -102,6 +102,33 @@ struct ReminderCoordinatorTests {
         await coordinator.waitForReconciliation()
         #expect(sink.schedules == 1 && sink.pending.contains(event.occurrenceID))
     }
+    @Test func unmutingReschedulesTheReminder() async {
+        let name = "CalAhead.Reminders.\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let now = Date()
+        let settings = AppSettings(defaults: defaults)
+        settings.remindersEnabled = true
+        settings.setCalendar("work", isSelected: true)
+        let service = ReminderCalendarService()
+        let event = AppEvent(id: "fixture", calendarIdentifier: "work", calendarTitle: "Work", calendarColorHex: "#123456", title: "Invented meeting", startDate: now.addingTimeInterval(600), endDate: now.addingTimeInterval(1200), isAllDay: false, notes: "https://meet.google.com/abc-defg-hij")
+        service.items = [event]
+        let state = AppState(now: now, settings: settings, service: service, nowProvider: { now })
+        let sink = FakeReminderNotifications()
+        let coordinator = ReminderCoordinator(state: state, notifications: sink)
+        state.reminders = coordinator
+        await state.refresh()
+        await coordinator.waitForReconciliation()
+        #expect(sink.pending.contains(event.occurrenceID))
+        state.mute(event)
+        await state.waitForScheduledReload()
+        await coordinator.waitForReconciliation()
+        #expect(!sink.pending.contains(event.occurrenceID))
+        state.unmute(event)
+        await state.waitForScheduledReload()
+        await coordinator.waitForReconciliation()
+        #expect(sink.pending.contains(event.occurrenceID))
+    }
 }
 @MainActor
 private final class FakeReminderNotifications: ReminderNotificationService {

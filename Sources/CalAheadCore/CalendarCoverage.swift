@@ -18,6 +18,40 @@ public enum CalendarCoverage {
         }
         return [upcoming, browsing].sorted { $0.start < $1.start }
     }
+
+    /// True when every needed range sits inside one already-fetched range.
+    public static func covers(_ fetched: [DateInterval], _ needed: [DateInterval]) -> Bool {
+        needed.allSatisfy { range in
+            fetched.contains { $0.start <= range.start && $0.end >= range.end }
+        }
+    }
+}
+
+/// Keeps per-meeting reminder state (muted, joined, alerted, snoozed) from growing forever.
+public enum OccurrenceRetention {
+    public static let defaultRetention: TimeInterval = 7 * 86400
+
+    /// The original start that an occurrence ID ends with, or nil when the ID isn't in that format.
+    public static func occurrenceDate(of id: String) -> Date? {
+        guard let separator = id.lastIndex(of: "|") else { return nil }
+        guard let seconds = Double(id[id.index(after: separator)...]) else { return nil }
+        return Date(timeIntervalSinceReferenceDate: seconds)
+    }
+
+    /// Whether to keep an ID: it names a loaded event, it isn't old yet, or its date can't be read.
+    public static func shouldKeep(_ id: String, current: Set<String>, now: Date,
+                                  retention: TimeInterval = defaultRetention) -> Bool {
+        if current.contains(id) {
+            return true
+        }
+        guard let date = occurrenceDate(of: id) else { return true }
+        return date >= now.addingTimeInterval(-retention)
+    }
+
+    public static func retained(_ ids: Set<String>, current: Set<String>, now: Date,
+                                retention: TimeInterval = defaultRetention) -> Set<String> {
+        ids.filter { shouldKeep($0, current: current, now: now, retention: retention) }
+    }
 }
 
 public struct CalendarDaySummary: Equatable, Sendable {

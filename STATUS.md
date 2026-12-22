@@ -1,6 +1,6 @@
 # CalAhead status
 
-**0.9.9 (build 16) · Apple Silicon**
+**0.9.10 (build 17) · Apple Silicon**
 
 The [README](README.md) covers the ready-to-run ZIP, Homebrew and source builds. The public app is ad hoc signed without Apple notarization. Public, development and earlier personal builds have separate preferences and Calendar permissions. Updates are manual.
 

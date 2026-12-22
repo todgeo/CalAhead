@@ -1,0 +1,59 @@
+name: Meeting link problem
+description: A Zoom, Google Meet, Microsoft Teams or Webex link is missed, misread or opens the wrong thing.
+labels: [meetings]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Meeting tools are experimental. Please redact real links. Keep the shape and replace IDs and passcodes, for example `https://zoom.us/j/<id>?pwd=<redacted>`.
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options:
+        - Zoom
+        - Google Meet
+        - Microsoft Teams
+        - Webex
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: field
+    attributes:
+      label: Where does the link appear in the event?
+      options:
+        - URL field
+        - Location
+        - Notes or description
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: shape
+    attributes:
+      label: Redacted link
+      placeholder: https://teams.microsoft.com/l/meetup-join/<redacted>
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: For example, no Join button, the wrong link opened, or a link was wrapped by Outlook Safe Links.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CalAhead and macOS versions
+      placeholder: CalAhead 0.9.10 (17), macOS 26.2
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I replaced meeting IDs, passcodes and attendee details.
+          required: true

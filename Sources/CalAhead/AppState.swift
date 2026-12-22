@@ -8,7 +8,9 @@ import CalAheadCore
 final class AppState: ObservableObject {
     @Published private(set) var accessState: CalendarAccessState = .unknown
     @Published private(set) var calendars: [CalendarInfo] = []
-    @Published private(set) var events: [AppEvent] = []
+    @Published private(set) var events: [AppEvent] = [] {
+        didSet { eventsVersion &+= 1 }
+    }
     @Published private(set) var statusTitle = "Calendar"
     @Published var selectedEvent: AppEvent?
     @Published private(set) var agendaByDay: [Date: [AppEvent]] = [:]
@@ -18,7 +20,7 @@ final class AppState: ObservableObject {
     @Published private(set) var statusTooltip = "Calendar"
     @Published var displayedMonth: Date {
         didSet {
-            if displayedMonth != oldValue { scheduleReload() }
+            if displayedMonth != oldValue { displayedMonthChanged() }
         }
     }
     @Published var selectedDate: Date
@@ -48,6 +50,32 @@ final class AppState: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var isRequestingCalendarAccess = false
 
+    /// A popover opened this soon after a completed load reuses it. Store changes still refresh at once.
+    static let freshnessInterval: TimeInterval = 60
+    private var settingsTask: Task<Void, Never>?
+    private var dayCacheTask: Task<Void, Never>?
+    private var dayCacheRevision = 0
+    private var eventsVersion = 0
+    private var menuBarBaseCache: (key: MenuBarBaseKey, events: [AppEvent])?
+    /// What the last completed EventKit load covered. Nil when nothing real is loaded.
+    private var loadedRanges: [DateInterval]?
+    private var loadedCalendarIDs: Set<String>?
+    private var lastLoadedAt: Date?
+    private var dayCacheInputs: DayCacheInputs?
+    private var timerIntervalMinutes: Int?
+
+    private struct MenuBarBaseKey: Equatable {
+        let eventsVersion: Int
+        let calendarIDs: Set<String>
+        let hideFree: Bool
+        let linksOnly: Bool
+    }
+
+    private struct DayCacheInputs: Equatable {
+        let calendarIDs: Set<String>
+        let includeAllDay: Bool
+    }
+
     init(now: Date = Date(), settings: AppSettings = AppSettings(), service: any CalendarService = EventKitCalendarService(), nowProvider: @escaping () -> Date = Date.init,
          notificationCenter: NotificationCenter = .default,
          workspaceNotificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
@@ -74,8 +102,21 @@ final class AppState: ObservableObject {
     }
 
     func prepareForPresentation() async {
-        updateDateContext(now: nowProvider())
+        let now = nowProvider()
+        let dayChanged = updateDateContext(now: now)
+        if !dayChanged && hasFreshData(now: now) {
+            updateStatusTitle(now: now)
+            return
+        }
         await refresh()
+    }
+
+    /// True when a real load finished recently and Calendar access hasn't changed since.
+    private func hasFreshData(now: Date) -> Bool {
+        guard !isDemo, !isRequestingCalendarAccess, accessState.canReadEvents else { return false }
+        guard let lastLoadedAt, service.currentAccessState() == accessState else { return false }
+        let age = now.timeIntervalSince(lastLoadedAt)
+        return age >= 0 && age < Self.freshnessInterval
     }
 
     func refresh() async {
@@ -122,7 +163,26 @@ final class AppState: ObservableObject {
         }
     }
 
-    func waitForScheduledReload() async { await reloadTask?.value }
+    /// Waits for pending work from settings changes and month paging. Used by tests.
+    func waitForScheduledReload() async {
+        await settingsTask?.value
+        await dayCacheTask?.value
+        await reloadTask?.value
+    }
+
+    /// Paging within months that are already loaded only regroups the days.
+    private func displayedMonthChanged() {
+        let needed = CalendarCoverage.ranges(now: nowProvider(), displayedMonth: displayedMonth, calendar: calendar)
+        guard let loadedRanges, CalendarCoverage.covers(loadedRanges, needed) else {
+            scheduleReload()
+            return
+        }
+        dayCacheTask?.cancel()
+        dayCacheTask = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.rebuildDayCache()
+        }
+    }
 
     private func reloadCalendarData() async {
         revision += 1
@@ -131,6 +191,9 @@ final class AppState: ObservableObject {
         defer { if generation == revision { isLoading = false } }
 
         let now = nowProvider()
+        loadedRanges = nil
+        loadedCalendarIDs = nil
+        lastLoadedAt = nil
 
         if isDemo {
             calendars = [CalendarInfo(id: "demo", title: "Demo calendar", colorHex: "#3478F6")]
@@ -174,12 +237,16 @@ final class AppState: ObservableObject {
             return
         }
         events = uniqueEvents.values.sorted { $0.startDate < $1.startDate }
+        loadedRanges = ranges
+        loadedCalendarIDs = selectedIDs
+        lastLoadedAt = now
         await rebuildDayCache()
         guard generation == revision else { return }
         if let selectedEvent {
             self.selectedEvent = events.first { $0.id == selectedEvent.id }
         }
 
+        settings.pruneOccurrences(keeping: Set(events.map(\.occurrenceID)), now: now)
         updateStatusTitle(now: now)
         reminders?.reconcile(events: menuBarCandidates(now: now), now: now)
     }
@@ -254,10 +321,14 @@ final class AppState: ObservableObject {
     }
 
     private func rebuildDayCache() async {
-        let token = revision
+        // A reload that starts meanwhile, or a newer rebuild, supersedes this one.
+        let generation = revision
+        dayCacheRevision += 1
+        let token = dayCacheRevision
         let snapshots = events
         let ids = isDemo ? Set(["demo"]) : settings.selectedCalendarIDs
         let includeAllDay = settings.includeAllDayInAgenda
+        let inputs = DayCacheInputs(calendarIDs: ids, includeAllDay: includeAllDay)
         let ranges = CalendarCoverage.ranges(now: nowProvider(), displayedMonth: displayedMonth, calendar: calendar)
         let calendar = self.calendar
         let cache = await Task.detached(priority: .userInitiated) {
@@ -285,25 +356,40 @@ final class AppState: ObservableObject {
             }.filter { !$0.value.isEmpty }
             return (summaries, agenda)
         }.value
-        guard token == revision else { return }
+        guard generation == revision, token == dayCacheRevision else { return }
         daySummaries = cache.0
         agendaByDay = cache.1
+        dayCacheInputs = inputs
+    }
+
+    private var menuBarCalendarIDs: Set<String> {
+        isDemo ? ["demo"] : settings.effectiveMenuBarCalendarIDs
+    }
+
+    /// Deduplicated, filtered and sorted once per load or settings change, not on every tick.
+    private func menuBarBase() -> [AppEvent] {
+        let key = MenuBarBaseKey(eventsVersion: eventsVersion, calendarIDs: menuBarCalendarIDs,
+                                 hideFree: settings.hideFree, linksOnly: settings.linksOnly)
+        if let cache = menuBarBaseCache, cache.key == key {
+            return cache.events
+        }
+        let base = EventFiltering.menuBarBase(from: events, calendarIDs: key.calendarIDs,
+                                              hideFree: key.hideFree, linksOnly: key.linksOnly)
+        menuBarBaseCache = (key, base)
+        return base
     }
 
     private func menuBarCandidates(now: Date) -> [AppEvent] {
-        let range = CalendarCoverage.upcomingRange(now: now, calendar: calendar)
-        return EventFiltering.visibleEvents(from: EventFiltering.meetingCandidates(events.filter { (isDemo ? Set(["demo"]) : settings.effectiveMenuBarCalendarIDs).contains($0.calendarIdentifier) }, hideFree: settings.hideFree, linksOnly: settings.linksOnly).filter {
-            $0.startDate < range.end && $0.endDate > range.start
-        },
-            selectedCalendarIDs: isDemo ? ["demo"] : settings.effectiveMenuBarCalendarIDs, includeAllDay: false, now: now)
+        let horizon = CalendarCoverage.upcomingRange(now: now, calendar: calendar)
+        return EventFiltering.menuBarCandidates(fromBase: menuBarBase(), now: now, horizon: horizon)
     }
 
     private func updateStatusTitle(now: Date) {
         let candidates = menuBarCandidates(now: now)
         ongoingEvent = candidates.filter { $0.isOngoing(at: now) }.max { $0.startDate < $1.startDate }
         upcomingEvent = candidates.first { $0.startDate > now }
-        let next = EventFiltering.nextTimedEvent(from: candidates,
-            selectedCalendarIDs: isDemo ? ["demo"] : settings.effectiveMenuBarCalendarIDs, now: now, upcomingPriorityMinutes: settings.upcomingPriorityMinutes)
+        let next = EventFiltering.nextTimedEvent(fromCandidates: candidates, now: now,
+                                                 upcomingPriorityMinutes: settings.upcomingPriorityMinutes)
         statusTooltip = formatter.statusTitle(for: next, now: now,
             style: settings.privacyMode ? .countdownOnly : .eventAndCountdown, maxTitleCharacters: Int.max)
         statusTitle = formatter.statusTitle(
@@ -314,9 +400,9 @@ final class AppState: ObservableObject {
     }
 
     var displayedMeeting: AppEvent? {
-        EventFiltering.nextTimedEvent(from: menuBarCandidates(now: nowProvider()),
-            selectedCalendarIDs: isDemo ? ["demo"] : settings.effectiveMenuBarCalendarIDs,
-            now: nowProvider(), upcomingPriorityMinutes: settings.upcomingPriorityMinutes)
+        let now = nowProvider()
+        return EventFiltering.nextTimedEvent(fromCandidates: menuBarCandidates(now: now), now: now,
+                                             upcomingPriorityMinutes: settings.upcomingPriorityMinutes)
     }
     var hasOverlap: Bool {
         guard let ongoingEvent, let upcomingEvent else { return false }
@@ -349,6 +435,11 @@ final class AppState: ObservableObject {
         settings.mutedOccurrences.insert(event.occurrenceID)
         reminders?.suppress(event.occurrenceID)
     }
+    /// Turns a muted reminder back on. The settings change reschedules it if it's still due.
+    func unmute(_ event: AppEvent) {
+        guard !isDemo else { return }
+        settings.mutedOccurrences.remove(event.occurrenceID)
+    }
     func setDemo(_ enabled: Bool) async {
         isDemo = enabled
         reminders?.cancelAll()
@@ -369,19 +460,40 @@ final class AppState: ObservableObject {
 
     private func bindSettings() {
         settings.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
-            if self?.applyingDefaults == false {
-                // Published settings send before their new value is assigned.
-                // Reconcile on the next actor turn, retaining unrelated alerts
-                // and recording delivered occurrences before privacy cleanup.
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let now = self.nowProvider()
-                    self.reminders?.reconcile(events: self.menuBarCandidates(now: now), now: now)
-                }
-                self?.scheduleReload()
+            guard let self else { return }
+            self.objectWillChange.send()
+            guard !self.applyingDefaults else { return }
+            // Published settings send before their new value is assigned, so apply
+            // on the next actor turn. A burst of changes is applied once.
+            self.settingsTask?.cancel()
+            self.settingsTask = Task { @MainActor [weak self] in
+                guard !Task.isCancelled else { return }
+                await self?.applySettingsChange()
             }
         }.store(in: &cancellables)
+    }
+
+    /// Does only the work a settings change needs. Calendar choices refetch from EventKit;
+    /// agenda options regroup days; everything else updates the title and reminders.
+    private func applySettingsChange() async {
+        if calendarRefreshTimer != nil && timerIntervalMinutes != settings.refreshIntervalMinutes {
+            scheduleCalendarRefreshTimer()
+        }
+        let now = nowProvider()
+        // Reconcile first, retaining unrelated alerts and recording delivered
+        // occurrences before privacy cleanup.
+        reminders?.reconcile(events: menuBarCandidates(now: now), now: now)
+        let calendarIDs = settings.selectedCalendarIDs.union(settings.effectiveMenuBarCalendarIDs)
+        if isDemo || loadedCalendarIDs != calendarIDs {
+            scheduleReload()
+            return
+        }
+        let inputs = DayCacheInputs(calendarIDs: settings.selectedCalendarIDs,
+                                    includeAllDay: settings.includeAllDayInAgenda)
+        if inputs != dayCacheInputs {
+            await rebuildDayCache()
+        }
+        updateStatusTitle(now: nowProvider())
     }
 
     private func bindSystemChanges() {
@@ -423,6 +535,7 @@ final class AppState: ObservableObject {
     private func scheduleCalendarRefreshTimer() {
         calendarRefreshTimer?.invalidate()
 
+        timerIntervalMinutes = settings.refreshIntervalMinutes
         let minutes = max(1, settings.refreshIntervalMinutes)
         let timer = Timer(timeInterval: TimeInterval(minutes * 60), repeats: true) { @Sendable [weak self] _ in
             Task { @MainActor [weak self] in

@@ -37,7 +37,8 @@ public struct AppEvent: Identifiable, Hashable, Sendable {
         isDeclined: Bool = false,
         isCancelled: Bool = false,
         isFree: Bool = false,
-        notes: String? = nil
+        notes: String? = nil,
+        meetingLinks: [MeetingLink]? = nil
     ) {
         self.id = id
         self.eventIdentifier = eventIdentifier
@@ -55,7 +56,8 @@ public struct AppEvent: Identifiable, Hashable, Sendable {
         self.isDeclined = isDeclined
         self.isCancelled = isCancelled
         self.isFree = isFree
-        self.meetingLinks = MeetingLinkDetector.detect(url: url, location: location, notes: notes)
+        // Callers that already scanned this text (see MeetingLinkCache) pass the links in.
+        self.meetingLinks = meetingLinks ?? MeetingLinkDetector.detect(url: url, location: location, notes: notes)
     }
 }
 
