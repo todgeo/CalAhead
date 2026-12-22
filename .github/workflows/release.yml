@@ -1,0 +1,47 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select complete Xcode toolchain
+        run: echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+      - name: Match the tag to the app version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
+          [[ "$TAG" == "v$version" ]] || { echo "Tag $TAG does not match version $version." >&2; exit 1; }
+          echo "ARCHIVE=.build/distribution/public/CalAhead-$version-arm64.zip" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test
+        run: |
+          scripts/test.sh
+          python3 scripts/test_release.py
+      - name: Package the app from the tagged source
+        run: |
+          scripts/package_app.sh
+          python3 scripts/verify_release_source.py "$ARCHIVE" "$(git rev-parse HEAD)"
+      - name: Attest where the ZIP was built
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ env.ARCHIVE }}
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(shasum -a 256 "$ARCHIVE" | cut -d ' ' -f 1)
+          python3 scripts/release_notes.py "$VERSION" "$digest" > release-notes.md
+          gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --verify-tag --title "CalAhead $VERSION" --notes-file release-notes.md

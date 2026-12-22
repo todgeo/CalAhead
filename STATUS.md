@@ -1,8 +1,8 @@
 # CalAhead status
 
-**0.9.10 (build 17) · Apple Silicon**
+**0.9.11 (build 18) · Apple Silicon**
 
-The [README](README.md) covers the ready-to-run ZIP, Homebrew and source builds. The public app is ad hoc signed without Apple notarization. Public, development and earlier personal builds have separate preferences and Calendar permissions. Updates are manual.
+The [README](README.md) covers the ready-to-run ZIP, Homebrew and source builds. The public app is ad hoc signed without Apple notarization. Public, development and earlier personal builds have separate preferences and Calendar permissions. Updates are manual, and macOS may ask for Calendar access again after each one. GitHub Actions builds each release from its tag and attests the ZIP.
 
 ## Validation
 

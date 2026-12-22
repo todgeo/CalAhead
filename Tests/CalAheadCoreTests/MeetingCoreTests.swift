@@ -14,6 +14,29 @@ struct MeetingCoreTests {
     }
     @Test(arguments: ["https://zoom.us.evil.com/j/1", "http://zoom.us/j/1", "https://zoom.us@evil.com/j/1", "https://evil.com@zoom.us/j/1", "https://zoom.us:1234/j/1", "https://zoom.us/pricing", "https://meet.google.com/", "https://teams.microsoft.com/", "https://webex.com/about"])
     func unsafeOrNonMeetingLinksAreNotJoinActions(_ url: String) { #expect(MeetingLinkDetector.detect(notes: url).isEmpty) }
+    @Test(arguments: ["http://example.com/agenda", "https://user:secret@example.com/agenda", "https://user@example.com/", "file:///etc/hosts", "zoommtg://zoom.us/join", "https:///agenda"])
+    func eventPageOffersOnlyPlainHTTPS(_ text: String) {
+        #expect(linked(text).webLink == nil)
+    }
+    @Test func eventPageIsOfferedUnlessJoinOpensTheSameMeeting() {
+        #expect(linked("https://example.com/agenda").webLink?.absoluteString == "https://example.com/agenda")
+        #expect(linked("https://zoom.us/j/123?pwd=a").webLink == nil)
+    }
+    private func linked(_ text: String) -> AppEvent {
+        AppEvent(id: "web", calendarIdentifier: "work", calendarTitle: "Work", calendarColorHex: "#00FF00", title: "Review",
+                 startDate: now, endDate: now.addingTimeInterval(3600), isAllDay: false, url: URL(string: text))
+    }
+    @Test func calendarLinkNamesTheEventAndTheClickedOccurrence() {
+        func link(_ identifier: String?, recurring: Bool = false) -> String? {
+            AppEvent(id: "show", calendarItemIdentifier: identifier, isRecurring: recurring, calendarIdentifier: "work",
+                     calendarTitle: "Work", calendarColorHex: "#00FF00", title: "Review", startDate: now,
+                     endDate: now.addingTimeInterval(3600), isAllDay: false).appleCalendarURL?.absoluteString
+        }
+        #expect(link("ABC-123") == "ical://ekevent/ABC-123?method=show&options=more")
+        #expect(link("ABC-123", recurring: true) == "ical://ekevent/20270115T080000Z/ABC-123?method=show&options=more")
+        #expect(link("a/b?c") == "ical://ekevent/a%2Fb%3Fc?method=show&options=more")
+        #expect(link(nil) == nil)
+    }
     @Test func numericHTMLNotesDecodeWithoutLosingMeetingParameters() {
         let links = MeetingLinkDetector.detect(notes: "<a href=&quot;https:&#x2f;&#x2f;zoom.us/j/123?pwd=a&#38;b=c&quot;>Join</a>")
         #expect(links.first?.url.absoluteString == "https://zoom.us/j/123?pwd=a&b=c")

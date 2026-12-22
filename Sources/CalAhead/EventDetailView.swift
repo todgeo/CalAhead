@@ -52,7 +52,7 @@ struct EventDetailView: View {
                                 .frame(width: 18)
                         }
                     }
-                    if let location = event.location, !location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if !state.settings.privacyMode, let location = event.location, !location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Label {
                             Text(location)
                                 .font(.system(size: 12))
@@ -64,7 +64,7 @@ struct EventDetailView: View {
                         }
                         .textSelection(.enabled)
                     }
-                    if let url = otherEventLink {
+                    if !state.settings.privacyMode, let url = event.webLink {
                         Link(destination: url) {
                             Label {
                                 Text("Open event link")
@@ -78,7 +78,7 @@ struct EventDetailView: View {
                             .foregroundStyle(.secondary)
                             .padding(.leading, 26)
                     }
-                    Button("Show Date in Calendar") { state.openEventInCalendar(event) }
+                    Button("Show in Calendar") { state.openEventInCalendar(event) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .padding(.leading, 26)
@@ -89,15 +89,6 @@ struct EventDetailView: View {
             }
             Spacer(minLength: 0)
         }
-    }
-
-    /// The event's own link, unless Join already opens the same meeting.
-    private var otherEventLink: URL? {
-        guard let url = event.url, ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        let isMeetingLink = event.meetingLinks.contains { link in
-            link.url.host?.lowercased() == url.host?.lowercased() && link.url.path == url.path
-        }
-        return isMeetingLink ? nil : url
     }
 
     private var dateText: String {

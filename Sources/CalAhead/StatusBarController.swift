@@ -39,8 +39,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         appState.revealPopover = { [weak self] in self?.presentPopover(preserveSelection: true) }
         KeyboardShortcuts.onKeyUp(for: .openCalendar) { [weak self] in self?.togglePopover() }
         KeyboardShortcuts.onKeyUp(for: .joinMeeting) { [weak self] in
-            guard let self, let event = self.appState.displayedMeeting else { return }
-            self.appState.join(event)
+            self?.appState.joinDisplayedMeeting()
         }
 
         if ProcessInfo.processInfo.arguments.contains("--demo") { appState.isDemo = true }
@@ -261,7 +260,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         return item
     }
 
-    private static func menuBarColumnImage() -> NSImage {
+    static func menuBarColumnImage() -> NSImage {
         let size = NSSize(width: 10, height: 18)
         let image = NSImage(size: size)
 

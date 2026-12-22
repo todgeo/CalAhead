@@ -14,6 +14,8 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
     private let notifications: any ReminderNotificationService
     private var generation = 0
     private var requests: [String: ReminderRequest] = [:]
+    /// Snoozed alerts handed to macOS, by the time they were due. Once due and no longer pending, they have fired.
+    private var scheduledSnoozes: [String: Date] = [:]
     private var schedulingTask: Task<Void, Never>?
     private var lastPrivacy = false
     private var timers: [Timer] = []
@@ -86,6 +88,7 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
         if !newlyDelivered.isSubset(of: state.settings.alertedOccurrences) {
             state.settings.alertedOccurrences.formUnion(newlyDelivered)
         }
+        finishFiredSnoozes(delivered: delivered, pending: pending, now: now)
         let privacyChanged = lastPrivacy != state.settings.privacyMode
         if privacyChanged { window?.close(); window = nil; visibleID = nil; notifications.removeDelivered(Array(delivered)) }
         let eligible = Set(events.filter { !$0.isCancelled && !$0.isDeclined && $0.endDate > now && !state.settings.mutedOccurrences.contains($0.occurrenceID) && !state.settings.openedOccurrences.contains($0.occurrenceID) }.map(\.occurrenceID))
@@ -104,7 +107,10 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
         let privacy = state.settings.privacyMode
         let prominent = state.settings.prominentReminders
         lastPrivacy = privacy
-        notifications.removePending(pending.filter { $0 != "test" && (prominent || requests[$0] == nil) })
+        let withdrawn = pending.filter { $0 != "test" && (prominent || requests[$0] == nil) }
+        notifications.removePending(Array(withdrawn))
+        // A withdrawn alert never fired, so its snooze must survive a pause or a change of reminder style.
+        withdrawn.forEach { scheduledSnoozes.removeValue(forKey: $0) }
         for request in planned.prefix(60) {
             if prominent {
                 let timer = Timer(fire: request.fireDate, interval: 0, repeats: false) { @Sendable [weak self] _ in
@@ -122,14 +128,41 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
                 let succeeded = await notifications.schedule(request, privacy: privacy)
                 guard generation == token else {
                     notifications.removePending([request.id])
+                    scheduledSnoozes.removeValue(forKey: request.id)
                     return
                 }
-                if !succeeded { permissionMessage = "A reminder could not be scheduled. Check notification settings." }
+                if !succeeded {
+                    permissionMessage = "A reminder could not be scheduled. Check notification settings."
+                } else if state.settings.snoozedOccurrences[request.id] == request.plannedFireDate {
+                    scheduledSnoozes[request.id] = request.plannedFireDate
+                }
             }
+        }
+    }
+    /// A snooze is good for one alert. Without this, every refresh would schedule it again until the meeting ended.
+    private func finishFiredSnoozes(delivered: Set<String>, pending: Set<String>, now: Date) {
+        guard let state else { return }
+        let fired = state.settings.snoozedOccurrences.filter { id, due in
+            due <= now && !pending.contains(id) && (delivered.contains(id) || scheduledSnoozes[id] == due)
+        }
+        for id in fired.keys {
+            finishSnooze(id)
+        }
+    }
+    /// Records the alert before dropping the snooze, so the occurrence counts as already alerted.
+    private func finishSnooze(_ id: String) {
+        guard let state else { return }
+        if !state.settings.alertedOccurrences.contains(id) {
+            state.settings.alertedOccurrences.insert(id)
+        }
+        scheduledSnoozes.removeValue(forKey: id)
+        if state.settings.snoozedOccurrences[id] != nil {
+            state.settings.snoozedOccurrences.removeValue(forKey: id)
         }
     }
     func cancelAll() {
         generation += 1
+        scheduledSnoozes = [:]
         timers.forEach { $0.invalidate() }; timers = []
         requests = [:]
         notifications.cancelAll()
@@ -156,7 +189,7 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
     }
     private func showPanel(_ event: AppEvent, test: Bool = false) {
         guard let state, test || (requests[event.occurrenceID] != nil && event.endDate > Date()) else { return }
-        if !test { state.settings.alertedOccurrences.insert(event.occurrenceID) }
+        if !test { finishSnooze(event.occurrenceID) }
         window?.close()
         visibleID = event.occurrenceID
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 220), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -205,7 +238,7 @@ final class ReminderCoordinator: NSObject, ObservableObject, UNUserNotificationC
                 self.notifications.removeDelivered([id])
                 return []
             }
-            state.settings.alertedOccurrences.insert(id)
+            if id != "test" { self.finishSnooze(id) }
             return [.banner, .sound]
         }
     }

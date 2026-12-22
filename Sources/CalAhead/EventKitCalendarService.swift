@@ -87,9 +87,9 @@ final class EventKitCalendarService: CalendarService {
 
     func openCalendar(for event: AppEvent? = nil) {
         if let event {
-            // Preserve the clicked occurrence instead of looking up a recurring series again.
-            openCalendarShowingDate(event.startDate)
-            return
+            if let url = event.appleCalendarURL, NSWorkspace.shared.open(url) {
+                return
+            }
         }
 
         openCalendarApp()
@@ -104,17 +104,6 @@ final class EventKitCalendarService: CalendarService {
 
         let settingsURL = URL(fileURLWithPath: "/System/Applications/System Settings.app")
         NSWorkspace.shared.openApplication(at: settingsURL, configuration: .init())
-    }
-
-    private func openCalendarShowingDate(_ date: Date) {
-        let seconds = Int(date.timeIntervalSinceReferenceDate)
-
-        if let url = URL(string: "calshow:\(seconds)"),
-           NSWorkspace.shared.open(url) {
-            return
-        }
-
-        openCalendarApp()
     }
 
     private func openCalendarApp() {
@@ -203,6 +192,8 @@ private actor CalendarReader {
             .compactMap { $0 }
             .joined(separator: "-"),
             eventIdentifier: event.eventIdentifier,
+            calendarItemIdentifier: event.calendarItemIdentifier,
+            isRecurring: event.hasRecurrenceRules || event.isDetached,
             calendarIdentifier: event.calendar.calendarIdentifier,
             calendarTitle: event.calendar.title,
             calendarColorHex: Self.hexColor(from: event.calendar.cgColor),

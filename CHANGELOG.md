@@ -1,3 +1,17 @@
+# 0.9.11 — 23 December 2026
+
+- A snoozed reminder now alerts once. It used to come back on every refresh until you joined, dismissed it or the meeting ended.
+- **Show in Calendar** opens the event in Apple Calendar. The old button only opened the app.
+- The public app uses Apple’s hardened runtime, so other programs can’t load code into it and use its Calendar access.
+- **Open event link** appears only for HTTPS links without embedded credentials.
+- **Hide meeting titles** also leaves the location and event link out of event details.
+- The Join shortcut explains when there’s no meeting or no call link, instead of doing nothing.
+- **Settings → About** links to the latest release, issue forms and source code.
+- Paging back through months reads only the missing days, and refreshes that find no changes no longer redraw the popover.
+- VoiceOver announces the selected day and the month and agenda headings.
+- Releases are built by GitHub Actions from the tagged source, with an attestation you can verify.
+- Correction to the 0.9.10 notes: Calendar access may not carry over between versions. If macOS asks, allow it again.
+
 # 0.9.10 — 22 December 2026
 
 - Opening the menu-bar calendar no longer reloads events that were read in the last minute. Paging forward through months reuses events already loaded.

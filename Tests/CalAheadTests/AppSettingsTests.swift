@@ -7,9 +7,9 @@ import Testing
 @MainActor
 struct AppSettingsTests {
     @Test func existingSettingsGetCompactWidthWithoutChangingTitleStyle() {
-        let name = "CalAhead.Width.\(UUID())"
+        let name = testDefaultsName("CalAhead.Width")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         defaults.set(MenuBarTitleStyle.eventOnly.rawValue, forKey: "titleStyle")
         let settings = AppSettings(defaults: defaults)
         #expect(settings.menuBarWidth == .compact)
@@ -33,9 +33,9 @@ struct AppSettingsTests {
     }
 
     @Test func titleLimitFollowsMenuBarWidth() {
-        let name = "CalAhead.Settings.\(UUID())"
+        let name = testDefaultsName("CalAhead.Settings")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let settings = AppSettings(defaults: defaults)
         #expect(settings.menuBarWidth == .compact)
         #expect(settings.maxTitleCharacters == 28)

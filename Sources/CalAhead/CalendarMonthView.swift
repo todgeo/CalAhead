@@ -81,6 +81,7 @@ struct CalendarDayCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var accessibilityLabel: String {
@@ -88,9 +89,6 @@ struct CalendarDayCell: View {
 
         if isToday {
             parts.append("today")
-        }
-        if isSelected {
-            parts.append("selected")
         }
 
         switch calendarCount {

@@ -7,9 +7,9 @@ import Testing
 @MainActor
 struct CalendarPermissionTests {
     @Test func successfulGrantWithStaleStatusAdvancesAndFinishesOnboarding() async throws {
-        let name = "CalAhead.PermissionGrant.\(UUID())"
+        let name = testDefaultsName("CalAhead.PermissionGrant")
         let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         var requests = 0
         let permissions = EventKitCalendarService(authorizationStatus: { .notDetermined }, requestAccess: { completion in
             requests += 1

@@ -29,4 +29,4 @@ CalAhead is maintained by one person. You’ll get an acknowledgement as soon as
 
 ## Known limitations
 
-CalAhead is ad hoc signed and isn’t notarized by Apple. macOS warns about this on first launch. The [README](README.md#first-launch) explains it. This on its own isn’t a vulnerability.
+CalAhead is ad hoc signed and isn’t notarized by Apple. The public build uses the hardened runtime with only the calendar entitlement. macOS warns about this on first launch. The [README](README.md#first-launch) explains it. This on its own isn’t a vulnerability.

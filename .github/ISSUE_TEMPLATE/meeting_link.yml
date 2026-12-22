@@ -47,7 +47,7 @@ body:
     id: version
     attributes:
       label: CalAhead and macOS versions
-      placeholder: CalAhead 0.9.10 (17), macOS 26.2
+      placeholder: CalAhead 0.9.11 (18), macOS 26.2
     validations:
       required: true
   - type: checkboxes

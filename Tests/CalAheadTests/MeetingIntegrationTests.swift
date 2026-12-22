@@ -6,9 +6,9 @@ import CalAheadCore
 @MainActor
 struct MeetingIntegrationTests {
     @Test func olderCalendarLoadCannotReplaceNewSelection() async throws {
-        let name = "Meeting.Stale.\(UUID())"
+        let name = testDefaultsName("Meeting.Stale")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let settings = AppSettings(defaults: defaults)
         settings.configureDefaultCalendarsIfNeeded(["work"])
         let service = SuspendedCalendarService()
@@ -25,9 +25,9 @@ struct MeetingIntegrationTests {
     }
 
     @Test func joinsUseCurrentSnapshotAndPrivacyHidesTitles() async {
-        let name = "Meeting.Join.\(UUID())"
+        let name = testDefaultsName("Meeting.Join")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let settings = AppSettings(defaults: defaults)
         let service = SuspendedCalendarService(); service.suspendFirst = false
         var opened: [URL] = []
@@ -54,9 +54,9 @@ struct MeetingIntegrationTests {
     @Test func syntheticLargeCalendarRefreshMeasurement() async {
         guard ProcessInfo.processInfo.environment["CALAHEAD_MEASURE"] != nil
             || ProcessInfo.processInfo.environment["MENUBAR_MEASURE"] != nil else { return }
-        let name = "Meeting.Performance.\(UUID())"
+        let name = testDefaultsName("Meeting.Performance")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         for count in [100, 20000] {
             let service = SyntheticCalendarService(count: count)
             let state = AppState(settings: AppSettings(defaults: defaults), service: service)

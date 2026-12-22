@@ -20,6 +20,7 @@ struct CalendarHeaderView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
 
             Spacer()
 

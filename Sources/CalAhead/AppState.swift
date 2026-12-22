@@ -121,7 +121,10 @@ final class AppState: ObservableObject {
 
     func refresh() async {
         guard !isRequestingCalendarAccess else { return }
-        accessState = service.currentAccessState()
+        let access = service.currentAccessState()
+        if accessState != access {
+            accessState = access
+        }
         await reloadCalendarData()
     }
 
@@ -153,6 +156,8 @@ final class AppState: ObservableObject {
 
     private func scheduleReload() {
         revision += 1
+        // Until the full reload lands, paging must not extend what it is about to replace.
+        loadedRanges = nil
         reloadTask?.cancel()
         reloadTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
@@ -161,6 +166,45 @@ final class AppState: ObservableObject {
             await self?.refresh()
             self?.scheduleCalendarRefreshTimer()
         }
+    }
+
+    /// Paging to an earlier month reads only the days that aren't loaded yet, not the whole year again.
+    private func scheduleMonthExtension() {
+        revision += 1
+        let generation = revision
+        reloadTask?.cancel()
+        reloadTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(40))
+            guard !Task.isCancelled else { return }
+            await self?.extendLoadedMonths(generation: generation)
+        }
+    }
+
+    private func extendLoadedMonths(generation: Int) async {
+        guard generation == revision, let loadedRanges, let loadedCalendarIDs else { return }
+        guard service.currentAccessState() == accessState, accessState.canReadEvents else {
+            await refresh()
+            return
+        }
+        let now = nowProvider()
+        let needed = CalendarCoverage.ranges(now: now, displayedMonth: displayedMonth, calendar: calendar)
+        let missing = CalendarCoverage.missing(from: loadedRanges, needed: needed)
+        var added: [AppEvent] = []
+        for range in missing {
+            added += await service.events(from: range.start, to: range.end, selectedCalendarIDs: loadedCalendarIDs)
+        }
+        guard generation == revision, !Task.isCancelled else { return }
+        guard service.currentAccessState().canReadEvents else {
+            await refresh()
+            return
+        }
+        // An event that crosses the boundary comes back from both reads.
+        var uniqueEvents = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        for event in added {
+            uniqueEvents[event.id] = event
+        }
+        self.loadedRanges = CalendarCoverage.merged(loadedRanges + missing)
+        await finishLoad(uniqueEvents, now: now, generation: generation)
     }
 
     /// Waits for pending work from settings changes and month paging. Used by tests.
@@ -173,8 +217,12 @@ final class AppState: ObservableObject {
     /// Paging within months that are already loaded only regroups the days.
     private func displayedMonthChanged() {
         let needed = CalendarCoverage.ranges(now: nowProvider(), displayedMonth: displayedMonth, calendar: calendar)
-        guard let loadedRanges, CalendarCoverage.covers(loadedRanges, needed) else {
+        guard let loadedRanges else {
             scheduleReload()
+            return
+        }
+        guard CalendarCoverage.covers(loadedRanges, needed) else {
+            scheduleMonthExtension()
             return
         }
         dayCacheTask?.cancel()
@@ -187,8 +235,15 @@ final class AppState: ObservableObject {
     private func reloadCalendarData() async {
         revision += 1
         let generation = revision
-        isLoading = true
-        defer { if generation == revision { isLoading = false } }
+        // Only empty screens show progress, so a background refresh doesn't redraw for it.
+        if calendars.isEmpty && !isLoading {
+            isLoading = true
+        }
+        defer {
+            if generation == revision && isLoading {
+                isLoading = false
+            }
+        }
 
         let now = nowProvider()
         loadedRanges = nil
@@ -217,7 +272,9 @@ final class AppState: ObservableObject {
 
         let loadedCalendars = await service.calendars()
         guard generation == revision, !Task.isCancelled else { return }
-        calendars = loadedCalendars
+        if calendars != loadedCalendars {
+            calendars = loadedCalendars
+        }
         applyingDefaults = true
         settings.configureDefaultCalendarsIfNeeded(calendars.map(\.id))
         applyingDefaults = false
@@ -236,14 +293,27 @@ final class AppState: ObservableObject {
             await reloadCalendarData()
             return
         }
-        events = uniqueEvents.values.sorted { $0.startDate < $1.startDate }
         loadedRanges = ranges
         loadedCalendarIDs = selectedIDs
         lastLoadedAt = now
+        await finishLoad(uniqueEvents, now: now, generation: generation)
+    }
+
+    /// Publishes a completed read, skipping whatever didn't change so quiet refreshes don't redraw the popover.
+    private func finishLoad(_ uniqueEvents: [String: AppEvent], now: Date, generation: Int) async {
+        let sorted = uniqueEvents.values.sorted { lhs, rhs in
+            lhs.startDate == rhs.startDate ? lhs.id < rhs.id : lhs.startDate < rhs.startDate
+        }
+        if events != sorted {
+            events = sorted
+        }
         await rebuildDayCache()
         guard generation == revision else { return }
         if let selectedEvent {
-            self.selectedEvent = events.first { $0.id == selectedEvent.id }
+            let current = events.first { $0.id == selectedEvent.id }
+            if current != selectedEvent {
+                self.selectedEvent = current
+            }
         }
 
         settings.pruneOccurrences(keeping: Set(events.map(\.occurrenceID)), now: now)
@@ -357,8 +427,12 @@ final class AppState: ObservableObject {
             return (summaries, agenda)
         }.value
         guard generation == revision, token == dayCacheRevision else { return }
-        daySummaries = cache.0
-        agendaByDay = cache.1
+        if daySummaries != cache.0 {
+            daySummaries = cache.0
+        }
+        if agendaByDay != cache.1 {
+            agendaByDay = cache.1
+        }
         dayCacheInputs = inputs
     }
 
@@ -386,17 +460,32 @@ final class AppState: ObservableObject {
 
     private func updateStatusTitle(now: Date) {
         let candidates = menuBarCandidates(now: now)
-        ongoingEvent = candidates.filter { $0.isOngoing(at: now) }.max { $0.startDate < $1.startDate }
-        upcomingEvent = candidates.first { $0.startDate > now }
+        let ongoing = candidates.filter { $0.isOngoing(at: now) }.max { $0.startDate < $1.startDate }
+        if ongoingEvent != ongoing {
+            ongoingEvent = ongoing
+        }
+        let upcoming = candidates.first { $0.startDate > now }
+        if upcomingEvent != upcoming {
+            upcomingEvent = upcoming
+        }
         let next = EventFiltering.nextTimedEvent(fromCandidates: candidates, now: now,
                                                  upcomingPriorityMinutes: settings.upcomingPriorityMinutes)
-        statusTooltip = formatter.statusTitle(for: next, now: now,
+        var tooltip = formatter.statusTitle(for: next, now: now,
             style: settings.privacyMode ? .countdownOnly : .eventAndCountdown, maxTitleCharacters: Int.max)
-        statusTitle = formatter.statusTitle(
+        var title = formatter.statusTitle(
             for: next, now: now, style: settings.privacyMode ? .countdownOnly : settings.titleStyle,
             maxTitleCharacters: settings.maxTitleCharacters
         )
-        if (settings.pausedUntil ?? .distantPast) > now { statusTitle = "Ⅱ " + statusTitle; statusTooltip = "Reminders paused · " + statusTooltip }
+        if (settings.pausedUntil ?? .distantPast) > now {
+            title = "Ⅱ " + title
+            tooltip = "Reminders paused · " + tooltip
+        }
+        if statusTooltip != tooltip {
+            statusTooltip = tooltip
+        }
+        // Always published, even when equal: it redraws clock text such as “15 min remaining”
+        // and lets the menu bar pick up a new tooltip.
+        statusTitle = title
     }
 
     var displayedMeeting: AppEvent? {
@@ -416,6 +505,20 @@ final class AppState: ObservableObject {
         }
         if event.meetingLinks.count == 1 { openMeeting(event.meetingLinks[0], event: event) }
         else if !event.meetingLinks.isEmpty { meetingChoice = event; revealPopover?() }
+    }
+    /// The Join shortcut. It works from any app, so a meeting that can't be joined is explained in the popover.
+    func joinDisplayedMeeting() {
+        if let event = displayedMeeting, !event.meetingLinks.isEmpty {
+            join(event)
+            if message != nil {
+                revealPopover?()
+            }
+            return
+        }
+        message = displayedMeeting == nil
+            ? "There’s no current or upcoming meeting to join."
+            : "CalAhead found no call link in this meeting. Check the invitation in Calendar."
+        revealPopover?()
     }
     func openMeeting(_ link: MeetingLink, event: AppEvent) {
         guard !isDemo, accessState.canReadEvents,

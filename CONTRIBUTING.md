@@ -19,7 +19,7 @@ Never post real calendar data. Reproduce problems with invented event names, and
 
 ## Set up
 
-You need an Apple Silicon Mac, full Xcode 27 (the exact build is in `Config/toolchain.json`) and Python 3.11 or later. If Xcode is installed elsewhere, set `DEVELOPER_DIR` to its `Contents/Developer` folder.
+You need an Apple Silicon Mac, full Xcode 27.0 or later and Python 3.11 or later. If Xcode is installed elsewhere, set `DEVELOPER_DIR` to its `Contents/Developer` folder.
 
 ```sh
 scripts/build_app.sh

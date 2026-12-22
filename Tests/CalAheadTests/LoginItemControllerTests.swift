@@ -6,13 +6,13 @@ import Testing
 @MainActor
 struct LoginItemControllerTests {
     private func defaults() -> (UserDefaults, String) {
-        let name = "CalAhead.LoginTests.\(UUID())"
+        let name = testDefaultsName("CalAhead.LoginTests")
         return (UserDefaults(suiteName: name)!, name)
     }
 
     @Test func startupRequiresExplicitChoiceAndOffChoiceSurvivesRestart() {
         let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let service = FakeLoginItemService()
         let controller = LoginItemController(defaults: defaults, service: service)
         controller.configureAtStartup()
@@ -30,7 +30,7 @@ struct LoginItemControllerTests {
 
     @Test func disablingInSystemSettingsIsRespectedOnRestart() {
         let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let service = FakeLoginItemService()
         service.status = .enabled
         LoginItemController(defaults: defaults, service: service).configureAtStartup()
@@ -42,7 +42,7 @@ struct LoginItemControllerTests {
 
     @Test func pendingApprovalIsDistinctAndRefreshReflectsSystemChange() {
         let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let service = FakeLoginItemService()
         service.status = .requiresApproval
         let controller = LoginItemController(defaults: defaults, service: service)
@@ -60,7 +60,7 @@ struct LoginItemControllerTests {
 
     @Test func failedRegistrationCanBeRetriedWithoutAutomaticRepeatedAttempts() {
         let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let service = FakeLoginItemService()
         service.failRegistration = true
         let controller = LoginItemController(defaults: defaults, service: service)
@@ -76,7 +76,7 @@ struct LoginItemControllerTests {
 
     @Test func failedUnregistrationKeepsActualEnabledState() {
         let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let service = FakeLoginItemService()
         service.status = .enabled
         service.failUnregistration = true
