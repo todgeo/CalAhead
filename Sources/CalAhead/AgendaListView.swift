@@ -144,6 +144,7 @@ struct AgendaDaySection: View {
             HStack {
                 Text(title)
                     .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
 
                 Spacer()
 

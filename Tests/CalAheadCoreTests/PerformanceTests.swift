@@ -70,6 +70,17 @@ struct PerformanceTests {
         #expect(!CalendarCoverage.covers([], [DateInterval(start: now, duration: 1)]))
     }
 
+    @Test func missingRangesCoverOnlyTheGaps() {
+        func span(_ start: Double, _ end: Double) -> DateInterval {
+            DateInterval(start: now.addingTimeInterval(start), end: now.addingTimeInterval(end))
+        }
+        #expect(CalendarCoverage.missing(from: [span(0, 100)], needed: [span(-20, 50)]) == [span(-20, 0)])
+        #expect(CalendarCoverage.missing(from: [span(0, 100)], needed: [span(10, 90)]).isEmpty)
+        #expect(CalendarCoverage.missing(from: [span(0, 10), span(20, 30)], needed: [span(-5, 40)]) == [span(-5, 0), span(10, 20), span(30, 40)])
+        #expect(CalendarCoverage.missing(from: [span(0, 100)], needed: [span(200, 300)]) == [span(200, 300)])
+        #expect(CalendarCoverage.merged([span(0, 100), span(-20, 0), span(200, 300)]) == [span(-20, 100), span(200, 300)])
+    }
+
     @Test func forwardPagingStaysInsideTheFirstLoad() {
         let calendar = Calendar(identifier: .gregorian)
         let loaded = CalendarCoverage.ranges(now: now, displayedMonth: now, calendar: calendar)

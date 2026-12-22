@@ -25,6 +25,35 @@ public enum CalendarCoverage {
             fetched.contains { $0.start <= range.start && $0.end >= range.end }
         }
     }
+
+    /// The parts of the needed ranges that haven't been fetched yet.
+    public static func missing(from fetched: [DateInterval], needed: [DateInterval]) -> [DateInterval] {
+        needed.flatMap { range -> [DateInterval] in
+            var gaps: [DateInterval] = []
+            var cursor = range.start
+            for known in merged(fetched) where known.end > range.start && known.start < range.end {
+                if known.start > cursor {
+                    gaps.append(DateInterval(start: cursor, end: known.start))
+                }
+                cursor = max(cursor, known.end)
+            }
+            if cursor < range.end {
+                gaps.append(DateInterval(start: cursor, end: range.end))
+            }
+            return gaps
+        }
+    }
+
+    /// Joins overlapping and touching ranges.
+    public static func merged(_ ranges: [DateInterval]) -> [DateInterval] {
+        ranges.sorted { $0.start < $1.start }.reduce(into: []) { result, range in
+            if let last = result.last, range.start <= last.end {
+                result[result.count - 1] = DateInterval(start: last.start, end: max(last.end, range.end))
+            } else {
+                result.append(range)
+            }
+        }
+    }
 }
 
 /// Keeps per-meeting reminder state (muted, joined, alerted, snoozed) from growing forever.

@@ -10,7 +10,9 @@ from pathlib import Path
 from configure_bundle import configure
 from verify_app_resources import verify
 from signing_identity import choose
-from verify_app import validate_metadata
+from verify_app import validate_hardening, validate_metadata
+from release_notes import changes, notes
+from verify_release_source import validate as validate_source
 import install_dev
 
 
@@ -121,6 +123,44 @@ class ReleaseConfigurationTests(unittest.TestCase):
             configure({}, 'stable')
         with self.assertRaises(ValueError):
             validate_metadata({'BuildChannel': 'stable'}, 'stable')
+
+
+class PublicReleaseTests(unittest.TestCase):
+    calendar = {'com.apple.security.personal-information.calendars': True}
+
+    def test_public_app_needs_hardened_runtime_and_only_calendar_access(self):
+        validate_hardening(['adhoc', 'runtime'], self.calendar)
+        with self.assertRaises(ValueError):
+            validate_hardening(['adhoc'], self.calendar)
+        with self.assertRaises(ValueError):
+            validate_hardening(['adhoc', 'runtime'], {})
+        with self.assertRaises(ValueError):
+            validate_hardening(['adhoc', 'runtime'], {**self.calendar, 'com.apple.security.cs.disable-library-validation': True})
+
+    def test_release_must_name_its_clean_commit(self):
+        commit = 'a1b2c3d4e5f6' + '0' * 28
+        validate_source({'SourceRevision': 'a1b2c3d4e5f6', 'SourceModified': False}, commit)
+        for info in ({}, {'SourceRevision': '', 'SourceModified': False},
+                     {'SourceRevision': 'ffffffffffff', 'SourceModified': False},
+                     {'SourceRevision': 'a1b2c3d4e5f6', 'SourceModified': True},
+                     {'SourceRevision': 'a1b2c3d4e5f6'}):
+            with self.assertRaises(ValueError):
+                validate_source(info, commit)
+
+    def test_notes_use_only_the_requested_version(self):
+        changelog = '# 1.2.10 — today\n\n- New\n\n# 1.2.1 — before\n\n- Old\n'
+        self.assertEqual(changes(changelog, '1.2.10'), '- New')
+        self.assertEqual(changes(changelog, '1.2.1'), '- Old')
+        self.assertIn('v1.2.1/CalAhead-1.2.1-arm64.zip', notes(changelog, '1.2.1', '0' * 64))
+        with self.assertRaises(ValueError):
+            changes(changelog, '1.2')
+        with self.assertRaises(ValueError):
+            notes(changelog, '1.2.1', '')
+
+    def test_current_version_has_a_changelog_entry(self):
+        root = Path(__file__).resolve().parents[1]
+        version = plistlib.loads((root / 'Resources/Info.plist').read_bytes())['CFBundleShortVersionString']
+        self.assertTrue(changes((root / 'CHANGELOG.md').read_text(), version))
 
 
 if __name__ == '__main__':

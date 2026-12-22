@@ -20,7 +20,9 @@ info = configure(plistlib.loads(path.read_bytes()), 'public')
 path.write_bytes(plistlib.dumps(info))
 PY
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
-codesign --force --sign - --timestamp=none "$app"
+# The hardened runtime keeps other programs from loading code into CalAhead and using its
+# Calendar access. It blocks calendars unless the entitlement is present.
+codesign --force --sign - --timestamp=none --options runtime --entitlements Config/public.entitlements "$app"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
 archive="CalAhead-$version-arm64.zip"
 ditto -c -k --norsrc --keepParent "$app" "$stage/$archive"

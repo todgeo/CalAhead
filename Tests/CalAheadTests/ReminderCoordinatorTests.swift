@@ -6,9 +6,9 @@ import CalAheadCore
 @MainActor
 struct ReminderCoordinatorTests {
     @Test func duePendingReminderIsPreservedAndDeliveredOccurrenceDoesNotRepeat() async {
-        let name = "CalAhead.Reminders.\(UUID())"
+        let name = testDefaultsName("CalAhead.Reminders")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let now = Date()
         let settings = AppSettings(defaults: defaults)
         settings.remindersEnabled = true; settings.reminderLeadMinutes = 5
@@ -31,9 +31,9 @@ struct ReminderCoordinatorTests {
         #expect(settings.alertedOccurrences.contains(event.occurrenceID))
     }
     @Test func wakeCatchUpThenCancellationRemovesOnlyStalePendingRequests() async {
-        let name = "CalAhead.Reminders.\(UUID())"
+        let name = testDefaultsName("CalAhead.Reminders")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let now = Date()
         let settings = AppSettings(defaults: defaults)
         settings.remindersEnabled = true; settings.reminderLeadMinutes = 5
@@ -52,9 +52,9 @@ struct ReminderCoordinatorTests {
         #expect(sink.pending.isEmpty)
     }
     @Test func privacyChangeReplacesPendingContentAndRevokedAccessClearsReminders() async {
-        let name = "CalAhead.Reminders.\(UUID())"
+        let name = testDefaultsName("CalAhead.Reminders")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let now = Date()
         let settings = AppSettings(defaults: defaults)
         settings.remindersEnabled = true; settings.setCalendar("work", isSelected: true)
@@ -80,9 +80,9 @@ struct ReminderCoordinatorTests {
         #expect(sink.pending.isEmpty && sink.delivered.isEmpty)
     }
     @Test func changingDisplaySettingsPreservesPendingReminderThroughAppStateRefresh() async {
-        let name = "CalAhead.Reminders.\(UUID())"
+        let name = testDefaultsName("CalAhead.Reminders")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let now = Date()
         let settings = AppSettings(defaults: defaults)
         settings.remindersEnabled = true; settings.setCalendar("work", isSelected: true)
@@ -103,9 +103,9 @@ struct ReminderCoordinatorTests {
         #expect(sink.schedules == 1 && sink.pending.contains(event.occurrenceID))
     }
     @Test func unmutingReschedulesTheReminder() async {
-        let name = "CalAhead.Reminders.\(UUID())"
+        let name = testDefaultsName("CalAhead.Reminders")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let now = Date()
         let settings = AppSettings(defaults: defaults)
         settings.remindersEnabled = true
@@ -128,6 +128,97 @@ struct ReminderCoordinatorTests {
         await state.waitForScheduledReload()
         await coordinator.waitForReconciliation()
         #expect(sink.pending.contains(event.occurrenceID))
+    }
+}
+@MainActor
+struct SnoozeTests {
+    private func meeting(now: Date) -> AppEvent {
+        AppEvent(id: "fixture", calendarIdentifier: "work", calendarTitle: "Work", calendarColorHex: "#123456",
+                 title: "Invented meeting", startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(3600),
+                 isAllDay: false, notes: "https://meet.google.com/abc-defg-hij")
+    }
+
+    private func reconcile(_ coordinator: ReminderCoordinator, _ event: AppEvent, at date: Date) async {
+        coordinator.reconcile(events: [event], now: date)
+        await coordinator.waitForReconciliation()
+    }
+
+    /// `staysInNotificationCenter` is false when the person clears the alert before the next refresh.
+    @Test(arguments: [true, false])
+    func snoozeAlertsOnceAndCanBeSnoozedAgain(staysInNotificationCenter: Bool) async {
+        let name = testDefaultsName("CalAhead.Snooze")
+        let defaults = UserDefaults(suiteName: name)!
+        defer { removeTestDefaults(defaults, named: name) }
+        let now = Date()
+        let settings = AppSettings(defaults: defaults)
+        settings.remindersEnabled = true
+        let state = AppState(now: now, settings: settings, service: ReminderCalendarService())
+        await state.refresh()
+        let sink = FakeReminderNotifications()
+        let coordinator = ReminderCoordinator(state: state, notifications: sink)
+        let event = meeting(now: now)
+        settings.alertedOccurrences = [event.occurrenceID]
+        settings.snoozedOccurrences = [event.occurrenceID: now.addingTimeInterval(60)]
+        await reconcile(coordinator, event, at: now)
+        #expect(sink.schedules == 1)
+        // Due but not yet delivered: a refresh must neither drop nor repeat it.
+        await reconcile(coordinator, event, at: now.addingTimeInterval(61))
+        #expect(sink.schedules == 1 && sink.pending.contains(event.occurrenceID))
+        #expect(settings.snoozedOccurrences.count == 1)
+        sink.pending = []
+        sink.delivered = staysInNotificationCenter ? [event.occurrenceID] : []
+        for minutes in [5, 10, 15] {
+            await reconcile(coordinator, event, at: now.addingTimeInterval(Double(minutes) * 60))
+        }
+        #expect(sink.schedules == 1)
+        #expect(settings.snoozedOccurrences.isEmpty)
+        settings.snoozedOccurrences = [event.occurrenceID: now.addingTimeInterval(960)]
+        sink.delivered = []
+        await reconcile(coordinator, event, at: now.addingTimeInterval(900))
+        #expect(sink.schedules == 2)
+    }
+
+    @Test func resumingRestoresASnoozeThatCameDueWhilePaused() async {
+        let name = testDefaultsName("CalAhead.Snooze")
+        let defaults = UserDefaults(suiteName: name)!
+        defer { removeTestDefaults(defaults, named: name) }
+        let now = Date()
+        let settings = AppSettings(defaults: defaults)
+        settings.remindersEnabled = true
+        let state = AppState(now: now, settings: settings, service: ReminderCalendarService())
+        await state.refresh()
+        let sink = FakeReminderNotifications()
+        let coordinator = ReminderCoordinator(state: state, notifications: sink)
+        let event = meeting(now: now)
+        settings.alertedOccurrences = [event.occurrenceID]
+        settings.snoozedOccurrences = [event.occurrenceID: now.addingTimeInterval(60)]
+        await reconcile(coordinator, event, at: now)
+        settings.pausedUntil = now.addingTimeInterval(1800)
+        await reconcile(coordinator, event, at: now.addingTimeInterval(10))
+        #expect(sink.pending.isEmpty)
+        settings.pausedUntil = nil
+        await reconcile(coordinator, event, at: now.addingTimeInterval(120))
+        #expect(sink.schedules == 2 && sink.pending.contains(event.occurrenceID))
+    }
+
+    @Test func snoozeCancelledBeforeItFiredStillAlertsAfterwards() async {
+        let name = testDefaultsName("CalAhead.Snooze")
+        let defaults = UserDefaults(suiteName: name)!
+        defer { removeTestDefaults(defaults, named: name) }
+        let now = Date()
+        let settings = AppSettings(defaults: defaults)
+        settings.remindersEnabled = true
+        let state = AppState(now: now, settings: settings, service: ReminderCalendarService())
+        await state.refresh()
+        let sink = FakeReminderNotifications()
+        let coordinator = ReminderCoordinator(state: state, notifications: sink)
+        let event = meeting(now: now)
+        settings.alertedOccurrences = [event.occurrenceID]
+        settings.snoozedOccurrences = [event.occurrenceID: now.addingTimeInterval(60)]
+        await reconcile(coordinator, event, at: now)
+        coordinator.cancelAll()
+        await reconcile(coordinator, event, at: now.addingTimeInterval(120))
+        #expect(sink.schedules == 2 && sink.pending.contains(event.occurrenceID))
     }
 }
 @MainActor

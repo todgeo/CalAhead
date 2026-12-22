@@ -11,9 +11,9 @@ struct VisualSmokeTests {
     @Test func renderCompactScreens() async throws {
         guard let directory = ProcessInfo.processInfo.environment["CALAHEAD_RENDER_DIR"]
             ?? ProcessInfo.processInfo.environment["MENUBAR_RENDER_DIR"] else { return }
-        let name = "CalAhead.Render.\(UUID())"
+        let name = testDefaultsName("CalAhead.Render")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         // A fixed mid-morning clock keeps marketing captures in working hours whenever they run.
         let now = Calendar.autoupdatingCurrent.date(bySettingHour: 10, minute: 20, second: 0, of: Date())!
         let service = RenderCalendarService()
@@ -82,6 +82,15 @@ struct VisualSmokeTests {
         await state.refresh()
         try render(PopoverRootView(state: state), to: directory + "/calendar-marketing.png")
         try render(PopoverRootView(state: state), to: directory + "/calendar-marketing-dark.png", colorScheme: .dark)
+        // The menu-bar title for the same moment, drawn with the item's own icon, font and text.
+        let menuBarItem = HStack(spacing: 6) {
+            Image(nsImage: StatusBarController.menuBarColumnImage())
+            Text(state.statusTitle)
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .fixedSize()
+        let itemSize = NSHostingView(rootView: menuBarItem).fittingSize
+        try render(menuBarItem, to: directory + "/menu-bar.png", width: ceil(itemSize.width), height: 22, transparent: true)
         await state.setDemo(true)
         try render(PopoverRootView(state: state), to: directory + "/demo.png")
         try render(PopoverRootView(state: state), to: directory + "/demo-dark.png", colorScheme: .dark)
@@ -175,8 +184,9 @@ struct VisualSmokeTests {
         return base + "/\(name)\(suffix).png"
     }
 
-    private func render<V: View>(_ view: V, to path: String, width: CGFloat = PopoverLayout.width, height: CGFloat = PopoverLayout.height, colorScheme: ColorScheme = .light) throws {
-        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor))
+    private func render<V: View>(_ view: V, to path: String, width: CGFloat = PopoverLayout.width, height: CGFloat = PopoverLayout.height, colorScheme: ColorScheme = .light,
+                                 transparent: Bool = false) throws {
+        let host = NSHostingView(rootView: view.background(transparent ? Color.clear : Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, colorScheme)
             .environment(\.controlActiveState, .key))
         let appearance = try #require(NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua))
@@ -222,9 +232,9 @@ private final class RenderCalendarService: CalendarService {
 @MainActor
 struct SettingsWindowTests {
     @Test func settingsWindowUsesToolbarTabsAndFitsEachPane() async throws {
-        let name = "CalAhead.SettingsWindow.\(UUID())"
+        let name = testDefaultsName("CalAhead.SettingsWindow")
         let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeTestDefaults(defaults, named: name) }
         let state = AppState(settings: AppSettings(defaults: defaults), service: SettingsWindowCalendarService())
         await state.refresh()
         let controller = SettingsWindowController(state: state)

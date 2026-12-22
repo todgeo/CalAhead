@@ -11,7 +11,7 @@ body:
     attributes:
       label: CalAhead version
       description: Shown in Settings → About.
-      placeholder: 0.9.10 (17)
+      placeholder: 0.9.11 (18)
     validations:
       required: true
   - type: input

@@ -174,7 +174,7 @@ struct GeneralSettingsPane: View {
                 }
                 Toggle(isOn: settingBinding(state, \.privacyMode)) {
                     Text("Hide meeting titles")
-                    Text("The menu bar shows only the countdown, and the agenda and reminders say “Meeting”.")
+                    Text("The menu bar shows only the countdown, and the agenda and reminders say “Meeting”. Event details leave out the location and link.")
                 }
             }
 
@@ -629,6 +629,13 @@ private struct NotificationSettingsRow: View {
 
 // MARK: - About
 
+/// Pages on GitHub that open only when the person clicks.
+enum ProjectLinks {
+    static let repository = URL(string: "https://github.com/todgeo/CalAhead")!
+    static let releases = URL(string: "https://github.com/todgeo/CalAhead/releases/latest")!
+    static let newIssue = URL(string: "https://github.com/todgeo/CalAhead/issues/new/choose")!
+}
+
 struct AboutSettingsPane: View {
     @ObservedObject var state: AppState
 
@@ -664,6 +671,33 @@ struct AboutSettingsPane: View {
                     Text("Diagnostic summary")
                     Text("For support. Includes versions and counts, never event details.")
                 }
+            }
+
+            Section {
+                LabeledContent {
+                    Button("View Releases") { NSWorkspace.shared.open(ProjectLinks.releases) }
+                } label: {
+                    Text("Updates")
+                    Text("CalAhead never checks by itself. Compare your version with the latest release.")
+                }
+                LabeledContent {
+                    Button("Report an Issue") { NSWorkspace.shared.open(ProjectLinks.newIssue) }
+                } label: {
+                    Text("Feedback")
+                    Text("Use invented event names. Issues are public.")
+                }
+                LabeledContent {
+                    Button("View Source") { NSWorkspace.shared.open(ProjectLinks.repository) }
+                } label: {
+                    Text("Source code")
+                    Text("Free software under the GNU GPL version 3, without warranty.")
+                }
+            } header: {
+                Text("Open Source")
+            } footer: {
+                Text("These open GitHub in your browser.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
