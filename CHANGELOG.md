@@ -9,7 +9,7 @@
 - **Settings → About** links to the latest release, issue forms and source code.
 - Paging back through months reads only the missing days, and refreshes that find no changes no longer redraw the popover.
 - VoiceOver announces the selected day and the month and agenda headings.
-- Releases are built by GitHub Actions from the tagged source, with an attestation you can verify.
+- The app names the exact public commit it was built from.
 - Correction to the 0.9.10 notes: Calendar access may not carry over between versions. If macOS asks, allow it again.
 
 # 0.9.10 — 22 December 2026
