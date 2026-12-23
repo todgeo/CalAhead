@@ -33,7 +33,7 @@ To update later, run `brew upgrade --cask todgeo/tap/calahead`.
 > [!IMPORTANT]
 > CalAhead is ad hoc signed and **has not been notarized by Apple**. macOS may block the first launch, including after a Homebrew install. If you trust the source and have verified the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**. Stop if macOS reports malware or a damaged app.
 
-To confirm that GitHub built the ZIP from this source, run `gh attestation verify CalAhead-0.9.11-arm64.zip --repo todgeo/CalAhead` with the [GitHub CLI](https://cli.github.com).
+The [release notes](https://github.com/todgeo/CalAhead/releases/latest) say where the ZIP was built and how to verify it.
 
 Open CalAhead from Applications and click its menu-bar item. Choose **Explore a Demo Schedule** to try sample events or **Grant Calendar Access** to pick your calendars. CalAhead runs in the menu bar without a Dock icon.
 
